@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<!--
+  ╔══════════════════════════════════════════════════════════════════════════╗
+  ║                      NewPipe Web  —  newpipe-web.html  v3.0            ║
+  ╠══════════════════════════════════════════════════════════════════════════╣
+  ║                                                                          ║
+  ║  COMO USAR                                                               ║
+  ║    1. Arranca server.py  (python server.py)                              ║
+  ║    2. Abre este archivo en el navegador                                  ║
+  ║    3. Ingresa tu YouTube Data API v3 Key                                 ║
+  ║    4. Busca y reproduce                                                  ║
+  ║                                                                          ║
+  ║  CONTROLES DE TECLADO (cuando el video está activo)                      ║
+  ║    Espacio / K     → Play / Pausa                                        ║
+  ║    ← / →           → Retroceder / Adelantar 10 s                         ║
+  ║    J / L           → Retroceder / Adelantar 10 s (estilo YouTube)        ║
+  ║    ↑ / ↓           → Subir / Bajar volumen 10%                           ║
+  ║    M               → Silenciar / Desilenciar                             ║
+  ║    F               → Pantalla completa                                   ║
+  ║                                                                          ║
+  ║  GITHUB PAGES                                                            ║
+  ║    Este archivo funciona en GitHub Pages tal cual.                       ║
+  ║    El usuario debe correr server.py en su máquina local.                 ║
+  ║    El frontend detecta automáticamente si el servidor está activo.       ║
+  ║                                                                          ║
+  ║  COMPATIBILIDAD                                                          ║
+  ║    - PC: Chrome, Firefox, Edge, Safari                                   ║
+  ║    - Móvil: Chrome Android, Safari iOS (touch controls incluidos)        ║
+  ║    - El diseño es totalmente responsive                                  ║
+  ╚══════════════════════════════════════════════════════════════════════════╝
+-->
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<!--
+  viewport: width=device-width asegura que en móvil se use el ancho real
+  del dispositivo. initial-scale=1 evita zoom automático en iOS.
+  user-scalable=no previene el zoom accidental al tocar controles.
+-->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0a0a0f"><!-- color de la barra del navegador en Android -->
+<title>NewPipe Web</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+<style>
+/* ═══════════════════════════════════════════════════════
+   VARIABLES DE DISEÑO
+   Cambiar aquí para ajustar el tema globalmente.
+   ═══════════════════════════════════════════════════════ */
+:root {
+  --bg:         #0a0a0f;   /* fondo principal */
+  --surface:    #13131a;   /* tarjetas y paneles */
+  --surface2:   #1c1c26;   /* inputs y elementos secundarios */
+  --border:     #2a2a38;   /* bordes */
+  --accent:     #ff4d4d;   /* rojo principal */
+  --accent2:    #ff8c42;   /* naranja para advertencias */
+  --text:       #e8e8f0;   /* texto principal */
+  --text-muted: #7a7a96;   /* texto secundario */
+  --green:      #39d98a;   /* estado activo / éxito */
+  --radius:     10px;
+  --header-h:   60px;      /* altura del header (usada en sticky y calc) */
+}
+
+/* ── Reset y base ─────────────────────────────────────── */
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background: var(--bg);
+  color:       var(--text);
+  font-family: 'DM Sans', sans-serif;
+  min-height:  100vh;
+  overflow-x:  hidden;
+  /* Evitar selección de texto accidental en móvil al tocar botones */
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Textura de fondo sutil (ruido fractal en SVG inline) */
+body::before {
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:0; opacity:0.4;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+}
+
+/* ── Header ───────────────────────────────────────────── */
+header {
+  position:        sticky;
+  top:             0;
+  z-index:         100;
+  background:      rgba(10,10,15,0.92);
+  backdrop-filter: blur(20px);
+  border-bottom:   1px solid var(--border);
+  padding:         0 16px;
+  height:          var(--header-h);
+  display:         flex;
+  align-items:     center;
+  gap:             12px;
+}
+
+.logo {
+  font-family: 'Space Mono', monospace;
+  font-size:   17px;
+  font-weight: 700;
+  color:       var(--accent);
+  white-space: nowrap;
+  display:     flex;
+  align-items: center;
+  gap:         8px;
+}
+.logo-icon {
+  width:         28px; height: 28px;
+  background:    var(--accent);
+  border-radius: 6px;
+  display:       flex; align-items: center; justify-content: center;
+  flex-shrink:   0;
+}
+.logo-icon svg { width:14px; height:14px; fill:white; }
+
+/* Barra de búsqueda */
+.search-wrap { flex:1; max-width:580px; position:relative; }
+.search-wrap input {
+  width:       100%;
+  background:  var(--surface2);
+  border:      1px solid var(--border);
+  border-radius: 8px;
+  padding:     9px 48px 9px 16px;
+  color:       var(--text);
+  font-family: 'DM Sans', sans-serif;
+  font-size:   14px;
+  outline:     none;
+  /* Agrandar área táctil en móvil */
+  min-height:  40px;
+  transition:  border-color .2s, box-shadow .2s;
+}
+.search-wrap input:focus {
+  border-color: var(--accent);
+  box-shadow:   0 0 0 3px rgba(255,77,77,.12);
+}
+.search-wrap input::placeholder { color: var(--text-muted); }
+
+/* Dropdown de sugerencias */
+#suggestions {
+  position:     absolute; top:calc(100% + 6px); left:0; right:0;
+  background:   var(--surface);
+  border:       1px solid var(--border);
+  border-radius: 10px;
+  box-shadow:   0 16px 40px rgba(0,0,0,.5);
+  z-index:      300;
+  overflow:     hidden;
+  display:      none;
+  animation:    slideDown .15s ease;
+}
+@keyframes slideDown { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:translateY(0)} }
+.sug-item {
+  display:     flex; align-items: center; gap: 10px;
+  padding:     10px 14px;
+  cursor:      pointer;
+  font-size:   13px;
+  color:       var(--text);
+  border-bottom: 1px solid var(--border);
+  transition:  background .1s;
+  /* Área táctil mínima de 44px recomendada por Apple/Google */
+  min-height:  44px;
+}
+.sug-item:last-child { border-bottom:none; }
+.sug-item:hover, .sug-item.focused { background: var(--surface2); }
+.sug-text mark { background:none; color:var(--accent); font-weight:600; }
+
+/* Botón de búsqueda */
+.search-btn {
+  position:  absolute; right:8px; top:50%; transform:translateY(-50%);
+  background: var(--accent); border:none; border-radius:6px;
+  width:32px; height:28px; cursor:pointer;
+  display:   flex; align-items:center; justify-content:center;
+  transition: background .2s, transform .1s;
+  min-width: 32px;  /* prevenir compresión en flex */
+}
+.search-btn:hover  { background: #ff6b6b; }
+.search-btn:active { transform:translateY(-50%) scale(.95); }
+.search-btn svg    { width:14px; height:14px; stroke:white; fill:none; }
+
+/* Badge del estado del servidor */
+.server-badge {
+  display:     flex; align-items:center; gap:6px;
+  font-family: 'Space Mono', monospace; font-size:10px;
+  padding:     5px 10px;
+  border-radius: 6px;
+  border:      1px solid var(--border);
+  white-space: nowrap;
+  transition:  all .3s;
+  flex-shrink: 0;
+}
+.server-badge .sdot { width:7px; height:7px; border-radius:50%; background:var(--text-muted); }
+.server-badge.ok   { border-color:rgba(57,217,138,.4); color:var(--green); }
+.server-badge.ok .sdot { background:var(--green); animation:blink 2s infinite; }
+.server-badge.fail { border-color:rgba(255,77,77,.3); color:var(--accent); }
+.server-badge.fail .sdot { background:var(--accent); }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* Botón de API Key */
+.api-btn {
+  background:  var(--surface2);
+  border:      1px solid var(--border);
+  color:       var(--text-muted);
+  font-family: 'Space Mono', monospace; font-size:11px;
+  padding:     7px 12px; border-radius:7px; cursor:pointer;
+  white-space: nowrap; transition:all .2s;
+  flex-shrink: 0;
+  min-height:  36px;  /* área táctil */
+}
+.api-btn:hover     { border-color:var(--accent); color:var(--accent); }
+.api-btn.configured { color:var(--green); border-color:var(--green); }
+
+/* ── Layout principal ─────────────────────────────────── */
+main {
+  position:   relative; z-index:1;
+  display:    flex;
+  min-height: calc(100vh - var(--header-h));
+}
+
+/* ── Panel del player (columna izquierda en desktop) ──── */
+#player-panel {
+  position:   sticky; top:var(--header-h);
+  width:      380px; min-width:380px;
+  height:     calc(100vh - var(--header-h));
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display:    flex; flex-direction:column;
+  transition: width .3s ease, min-width .3s ease;
+  overflow:   hidden;
+}
+#player-panel.hidden { width:0; min-width:0; border:none; }
+.player-inner { padding:16px; display:flex; flex-direction:column; height:100%; overflow-y:auto; }
+
+/* Contenedor del video con aspect-ratio forzado */
+#video-wrap {
+  width:         100%; aspect-ratio:16/9;
+  border-radius: var(--radius);
+  overflow:      hidden;
+  background:    #000;
+  position:      relative;
+}
+#main-video { width:100%; height:100%; background:#000; outline:none; }
+
+/* Overlay de carga (spinner) */
+#player-loader {
+  display:none; position:absolute; inset:0;
+  background:    rgba(10,10,15,.85);
+  align-items:   center; justify-content:center;
+  border-radius: var(--radius);
+}
+#player-loader.show { display:flex; }
+.ring-sm {
+  width:40px; height:40px;
+  border:3px solid var(--border); border-top-color:var(--accent);
+  border-radius:50%; animation:spin .8s linear infinite;
+}
+@keyframes spin { to{transform:rotate(360deg)} }
+
+/* Overlay de error / fallback */
+#fallback-overlay {
+  display:none; position:absolute; inset:0; background:#0a0a0f;
+  flex-direction:column; align-items:center; justify-content:center;
+  gap:12px; border-radius:var(--radius); padding:16px; text-align:center;
+}
+#fallback-overlay.show { display:flex; }
+#fallback-msg { color:var(--text-muted); font-size:11px; line-height:1.6; }
+.yt-btn {
+  background: #ff0000; color:white; border:none; border-radius:7px;
+  padding:    9px 16px; font-size:13px; font-weight:600; cursor:pointer;
+  font-family:'DM Sans',sans-serif; display:flex; align-items:center; gap:8px;
+  transition: background .2s;
+  min-height: 44px;  /* área táctil móvil */
+}
+.yt-btn:hover { background:#cc0000; }
+
+/* Info del video actual */
+.now-playing-label {
+  font-family: 'Space Mono', monospace; font-size:10px; color:var(--accent);
+  letter-spacing:1px; text-transform:uppercase; margin-top:14px; margin-bottom:6px;
+}
+#video-title-display {
+  font-size:14px; font-weight:600; line-height:1.4; color:var(--text);
+  margin-bottom:4px;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+}
+#video-channel-display { font-size:12px; color:var(--text-muted); margin-bottom:10px; }
+
+/* Etiqueta de calidad activa */
+#format-label-display {
+  font-family: 'Space Mono', monospace; font-size:10px; color:var(--text-muted);
+  margin-bottom:14px;
+}
+
+/* Controles del player */
+.player-controls { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.ctrl-btn {
+  background:  var(--surface2); border:1px solid var(--border); color:var(--text);
+  font-size:   12px; padding:7px 12px; border-radius:6px; cursor:pointer;
+  display:     flex; align-items:center; gap:6px;
+  transition:  all .15s; font-family:'DM Sans',sans-serif;
+  min-height:  36px;  /* área táctil */
+}
+.ctrl-btn:hover   { background:var(--border); }
+.ctrl-btn:active  { transform:scale(.97); }
+
+/* ── Selector de calidad ──────────────────────────────── */
+.quality-section { margin-bottom:12px; }
+.quality-label {
+  font-family: 'Space Mono', monospace; font-size:10px; color:var(--text-muted);
+  text-transform:uppercase; letter-spacing:.5px; margin-bottom:6px;
+}
+#quality-select {
+  width:       100%;
+  background:  var(--surface2); border:1px solid var(--border);
+  color:       var(--text); font-family:'DM Sans',sans-serif; font-size:13px;
+  padding:     8px 12px; border-radius:7px; outline:none; cursor:pointer;
+  transition:  border-color .2s;
+  /* Altura mínima para área táctil en móvil */
+  min-height:  40px;
+  appearance:  none;  /* quitar flechita nativa para estilizarla */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237a7a96' stroke-width='2'%3E%3Cpolyline points='6,9 12,15 18,9'/%3E%3C/svg%3E");
+  background-repeat:   no-repeat;
+  background-position: right 12px center;
+  padding-right:       36px;
+}
+#quality-select:focus { border-color:var(--accent); }
+#quality-select option { background:var(--surface); }
+
+/* ── Indicador de reproducción en segundo plano ───────── */
+.bg-indicator {
+  margin-top:   auto; padding-top:12px;
+  border-top:   1px solid var(--border);
+  display:      flex; align-items:center; gap:8px;
+  font-size:    12px; color:var(--text-muted);
+}
+.bg-dot { width:8px; height:8px; border-radius:50%; background:var(--text-muted); transition:background .3s; }
+.bg-dot.playing { background:var(--green); animation:blink 1.5s infinite; }
+
+/* ── Hint de atajos de teclado ────────────────────────── */
+#keyboard-hint {
+  margin-top:  10px;
+  font-size:   10px; color:var(--text-muted); line-height:1.8;
+  font-family: 'Space Mono', monospace;
+  border-top:  1px solid var(--border); padding-top:10px;
+}
+#keyboard-hint .kk {
+  display:     inline-block;
+  background:  var(--surface2); border:1px solid var(--border);
+  border-radius:3px; padding:1px 5px; font-size:9px; margin:0 2px;
+}
+/* Ocultar hint de teclado en móvil (no aplica) */
+@media (hover: none) { #keyboard-hint { display:none; } }
+
+/* ── Sección de contenido (columna derecha) ───────────── */
+#content { flex:1; padding:24px; overflow-y:auto; }
+
+/* Aviso de servidor offline */
+#server-warn {
+  display:none;
+  background: rgba(255,140,66,.08); border:1px solid rgba(255,140,66,.3);
+  border-radius:var(--radius); padding:14px 18px; margin-bottom:20px;
+  font-size:13px; color:var(--accent2); line-height:1.8;
+}
+#server-warn code {
+  background:  var(--surface2); padding:2px 6px; border-radius:4px;
+  font-family: 'Space Mono',monospace; font-size:11px;
+}
+
+/* Pantalla de bienvenida */
+#welcome {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  min-height:60vh; text-align:center; animation:fadeIn .5s ease;
+}
+.welcome-icon {
+  width:80px; height:80px;
+  background:    linear-gradient(135deg,var(--accent),var(--accent2));
+  border-radius: 20px;
+  display:       flex; align-items:center; justify-content:center;
+  margin-bottom: 24px;
+  box-shadow:    0 20px 60px rgba(255,77,77,.25);
+}
+.welcome-icon svg { width:40px; height:40px; fill:white; }
+#welcome h1 {
+  font-family: 'Space Mono', monospace; font-size:26px; font-weight:700;
+  margin-bottom:10px;
+  background:           linear-gradient(135deg,var(--text),var(--text-muted));
+  -webkit-background-clip: text; -webkit-text-fill-color:transparent;
+}
+#welcome p { color:var(--text-muted); font-size:15px; max-width:380px; line-height:1.6; margin-bottom:28px; }
+.feature-pills { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+.pill {
+  background:    var(--surface2); border:1px solid var(--border);
+  border-radius: 100px; padding:6px 14px; font-size:12px;
+  color:         var(--text-muted);
+  display:       flex; align-items:center; gap:6px;
+}
+
+/* Modal de API Key */
+#api-modal {
+  display:none; position:fixed; inset:0; background:rgba(0,0,0,.8);
+  z-index:200; align-items:center; justify-content:center;
+  backdrop-filter:blur(6px);
+}
+#api-modal.show { display:flex; }
+.modal-box {
+  background:    var(--surface); border:1px solid var(--border);
+  border-radius: 16px; padding:32px; max-width:460px; width:90%;
+  box-shadow:    0 40px 80px rgba(0,0,0,.6);
+}
+.modal-box h2 { font-family:'Space Mono',monospace; font-size:18px; margin-bottom:8px; }
+.modal-box p  { color:var(--text-muted); font-size:13px; line-height:1.6; margin-bottom:20px; }
+.modal-box a  { color:var(--accent); text-decoration:none; }
+.modal-input {
+  width:100%; background:var(--surface2); border:1px solid var(--border);
+  border-radius:8px; padding:11px 14px; color:var(--text);
+  font-family:'Space Mono',monospace; font-size:13px; outline:none;
+  margin-bottom:16px; transition:border-color .2s; min-height:44px;
+}
+.modal-input:focus { border-color:var(--accent); }
+.modal-actions { display:flex; gap:10px; justify-content:flex-end; }
+.btn-primary {
+  background:var(--accent); color:white; border:none; border-radius:8px;
+  padding:10px 20px; font-family:'DM Sans',sans-serif; font-size:14px;
+  font-weight:600; cursor:pointer; transition:background .2s; min-height:44px;
+}
+.btn-primary:hover { background:#ff6b6b; }
+.btn-secondary {
+  background:transparent; color:var(--text-muted); border:1px solid var(--border);
+  border-radius:8px; padding:10px 20px; font-family:'DM Sans',sans-serif;
+  font-size:14px; cursor:pointer; transition:all .2s; min-height:44px;
+}
+.btn-secondary:hover { color:var(--text); }
+
+/* ── Grid de resultados ───────────────────────────────── */
+#results { display:none; animation:fadeIn .4s ease; }
+.results-header { display:flex; align-items:center; margin-bottom:20px; }
+.results-title  { font-family:'Space Mono',monospace; font-size:13px; color:var(--text-muted); }
+.results-title strong { color:var(--text); }
+.results-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:16px; }
+
+.video-card {
+  background:    var(--surface); border:1px solid var(--border);
+  border-radius: var(--radius); overflow:hidden; cursor:pointer;
+  transition:    transform .2s, border-color .2s, box-shadow .2s;
+  animation:     cardIn .4s ease both;
+}
+.video-card:hover  { transform:translateY(-3px); border-color:rgba(255,77,77,.4); box-shadow:0 12px 40px rgba(0,0,0,.4); }
+.video-card:active { transform:scale(.98); } /* feedback táctil */
+.video-card.active { border-color:var(--accent); box-shadow:0 0 0 2px rgba(255,77,77,.2); }
+@keyframes cardIn { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+
+.thumb-wrap { position:relative; aspect-ratio:16/9; background:var(--surface2); overflow:hidden; }
+.thumb-wrap img { width:100%; height:100%; object-fit:cover; transition:transform .3s; }
+.video-card:hover .thumb-wrap img { transform:scale(1.04); }
+.play-overlay {
+  position:absolute; inset:0; background:rgba(0,0,0,.4);
+  display:flex; align-items:center; justify-content:center;
+  opacity:0; transition:opacity .2s;
+}
+.video-card:hover .play-overlay { opacity:1; }
+.play-overlay-icon {
+  width:48px; height:48px; background:var(--accent); border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  box-shadow:0 8px 24px rgba(255,77,77,.5);
+}
+.play-overlay-icon svg { width:20px; height:20px; fill:white; margin-left:3px; }
+.card-body  { padding:12px; }
+.card-title {
+  font-size:13px; font-weight:500; line-height:1.45; margin-bottom:6px;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  color:var(--text);
+}
+.card-meta { font-size:11px; color:var(--text-muted); display:flex; align-items:center; gap:8px; }
+
+/* Estados de la búsqueda */
+#loading { display:none; text-align:center; padding:80px 20px; }
+.loader-ring {
+  width:40px; height:40px;
+  border:3px solid var(--border); border-top-color:var(--accent);
+  border-radius:50%; animation:spin .8s linear infinite;
+  margin:0 auto 16px;
+}
+#loading p { color:var(--text-muted); font-size:14px; }
+#error-msg {
+  display:none;
+  background:rgba(255,77,77,.08); border:1px solid rgba(255,77,77,.3);
+  border-radius:var(--radius); padding:16px 20px; color:var(--accent);
+  font-size:13px; margin-bottom:20px;
+}
+#empty { display:none; text-align:center; padding:80px 20px; color:var(--text-muted); font-size:14px; }
+
+/* ── Indicador de volumen (OSD) ───────────────────────── */
+#vol-osd {
+  position:fixed; bottom:32px; right:32px;
+  background:rgba(19,19,26,.9); border:1px solid var(--border);
+  border-radius:10px; padding:12px 18px;
+  font-family:'Space Mono',monospace; font-size:14px; color:var(--text);
+  display:flex; align-items:center; gap:10px;
+  opacity:0; pointer-events:none;
+  transition:opacity .2s;
+  z-index:400;
+}
+#vol-osd.show { opacity:1; }
+#vol-bar-wrap { width:80px; height:4px; background:var(--border); border-radius:2px; overflow:hidden; }
+#vol-bar      { height:100%; background:var(--green); border-radius:2px; transition:width .15s; }
+
+/* ── Responsive: móvil ────────────────────────────────── */
+/*
+  En móvil (< 680px) el layout cambia de dos columnas a una sola columna.
+  El player sube al tope y los resultados quedan debajo.
+  El panel no es sticky en móvil para no ocupar toda la pantalla.
+*/
+@media (max-width: 680px) {
+  header { gap:8px; padding:0 10px; }
+  .logo span { display:none; }    /* ocultar texto "NP·Web" en móvil pequeño */
+  .server-badge span:not(.sdot) { display:none; } /* solo el punto de color */
+  .server-badge { padding:5px 8px; }
+
+  main { flex-direction:column; }
+
+  #player-panel {
+    position: static;          /* deja de ser sticky */
+    width:    100% !important;
+    min-width:0 !important;
+    height:   auto;
+    border-right:  none;
+    border-bottom: 1px solid var(--border);
+  }
+  #player-panel.hidden { display:none; }
+
+  .player-inner { padding:10px; }
+
+  #content { padding:12px; }
+
+  .results-grid { grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; }
+
+  #vol-osd { bottom:16px; right:16px; }
+
+  /* En iOS el video debe ser inline (no fullscreen automático) */
+  #main-video { -webkit-playsinline: true; }
+}
+
+/* ── Utilidades ───────────────────────────────────────── */
+@keyframes fadeIn { from{opacity:0} to{opacity:1} }
+::-webkit-scrollbar { width:6px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════
+     HEADER: logo, buscador, estado servidor, API Key
+     ═══════════════════════════════════════════════════ -->
+<header>
+  <div class="logo">
+    <div class="logo-icon"><svg viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21"/></svg></div>
+    <span>NP·Web</span>
+  </div>
+
+  <div class="search-wrap">
+    <input type="text" id="search-input" placeholder="Buscar videos, música…" autocomplete="off">
+    <div id="suggestions"></div>
+    <button class="search-btn" id="search-btn" aria-label="Buscar">
+      <svg viewBox="0 0 24 24" stroke-width="2.5"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="22" y2="22"/></svg>
+    </button>
+  </div>
+
+  <!-- Indicador de estado del servidor (verde=activo, rojo=offline) -->
+  <div class="server-badge" id="server-badge">
+    <div class="sdot"></div>
+    <span id="server-label">servidor…</span>
+  </div>
+
+  <button class="api-btn" id="api-toggle-btn">⚙ API Key</button>
+</header>
+
+<!-- ═══════════════════════════════════════════════════
+     LAYOUT PRINCIPAL: player (izq) + resultados (der)
+     ═══════════════════════════════════════════════════ -->
+<main>
+
+  <!-- ── Panel del player ──────────────────────────── -->
+  <aside id="player-panel" class="hidden">
+    <div class="player-inner">
+
+      <!-- Contenedor del video -->
+      <div id="video-wrap">
+        <!--
+          playsinline: en iOS evita que el video abra en fullscreen automático.
+          controls:    controles nativos del navegador (siempre visibles en móvil).
+        -->
+        <video id="main-video" controls playsinline></video>
+
+        <!-- Spinner de carga -->
+        <div id="player-loader"><div class="ring-sm"></div></div>
+
+        <!-- Overlay de error con botón de fallback a YouTube -->
+        <div id="fallback-overlay">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ff4d4d" stroke-width="1.5">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <p id="fallback-msg">Error obteniendo el stream.</p>
+          <button class="yt-btn" id="open-yt-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="white">
+              <path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8z"/>
+              <polygon points="9.75,15.02 15.5,12 9.75,8.98 9.75,15.02" fill="#ff0000"/>
+            </svg>
+            Ver en YouTube
+          </button>
+        </div>
+      </div><!-- /video-wrap -->
+
+      <!-- Metadata del video actual -->
+      <div class="now-playing-label">— reproduciendo ahora</div>
+      <div id="video-title-display">Sin video seleccionado</div>
+      <div id="video-channel-display">—</div>
+      <div id="format-label-display">—</div>
+
+      <!-- Selector de calidad -->
+      <div class="quality-section">
+        <div class="quality-label">Calidad</div>
+        <select id="quality-select" disabled>
+          <option value="">Auto (cargando…)</option>
+        </select>
+      </div>
+
+      <!-- Botones de control -->
+      <div class="player-controls">
+        <button class="ctrl-btn" id="fullscreen-btn" title="Pantalla completa (F)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="15,3 21,3 21,9"/><polyline points="9,21 3,21 3,15"/>
+            <line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+          </svg>
+          Pantalla completa
+        </button>
+      </div>
+
+      <!-- Hint de atajos de teclado (se oculta en táctil) -->
+      <div id="keyboard-hint">
+        <span class="kk">Espacio</span> play/pausa &nbsp;
+        <span class="kk">←</span><span class="kk">→</span> ±10s &nbsp;
+        <span class="kk">↑</span><span class="kk">↓</span> volumen &nbsp;
+        <span class="kk">M</span> mute &nbsp;
+        <span class="kk">F</span> fullscreen
+      </div>
+
+      <!-- Indicador de estado de reproducción -->
+      <div class="bg-indicator">
+        <div class="bg-dot" id="bg-dot"></div>
+        <span id="bg-status">Player inactivo</span>
+      </div>
+
+    </div><!-- /player-inner -->
+  </aside><!-- /player-panel -->
+
+  <!-- ── Sección de contenido (resultados) ─────────── -->
+  <section id="content">
+    <!-- Aviso de servidor offline -->
+    <div id="server-warn"></div>
+
+    <!-- Pantalla inicial de bienvenida -->
+    <div id="welcome">
+      <div class="welcome-icon"><svg viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21"/></svg></div>
+      <h1>NewPipe Web</h1>
+      <p>Stream directo de YouTube. Sin iframe, sin anuncios, sin Error 153.</p>
+      <div class="feature-pills">
+        <div class="pill"><span>🎯</span> Stream vía proxy local</div>
+        <div class="pill"><span>🎬</span> Selector de calidad</div>
+        <div class="pill"><span>⌨️</span> Atajos de teclado</div>
+        <div class="pill"><span>📱</span> Funciona en móvil</div>
+      </div>
+    </div>
+
+    <div id="loading"><div class="loader-ring"></div><p>Buscando…</p></div>
+    <div id="error-msg"></div>
+    <div id="empty">No se encontraron resultados.</div>
+
+    <div id="results">
+      <div class="results-header">
+        <span class="results-title" id="results-label">Resultados</span>
+      </div>
+      <div class="results-grid" id="results-grid"></div>
+    </div>
+  </section>
+
+</main><!-- /main -->
+
+<!-- ═══════════════════════════════════════════════════
+     MODAL: ingresar YouTube Data API Key
+     ═══════════════════════════════════════════════════ -->
+<div id="api-modal">
+  <div class="modal-box">
+    <h2>🔑 YouTube API Key</h2>
+    <p>
+      Necesitas una YouTube Data API v3 Key gratuita para buscar.<br><br>
+      👉 <a href="https://console.cloud.google.com" target="_blank" rel="noopener">console.cloud.google.com</a>
+      → Crear proyecto → Activar YouTube Data API v3 → Credenciales → API Key
+    </p>
+    <input type="text" class="modal-input" id="api-key-input" placeholder="AIzaSy…">
+    <div class="modal-actions">
+      <button class="btn-secondary" id="modal-cancel">Cancelar</button>
+      <button class="btn-primary"   id="modal-save">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- OSD de volumen (aparece al cambiar volumen con teclado) -->
+<div id="vol-osd">
+  <span id="vol-icon">🔊</span>
+  <div id="vol-bar-wrap"><div id="vol-bar"></div></div>
+  <span id="vol-pct">100%</span>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════
+     JAVASCRIPT
+     ═══════════════════════════════════════════════════ -->
+<script>
+/*
+  ESTRUCTURA DEL CÓDIGO JS:
+    1. Constantes y estado global
+    2. Inicialización
+    3. Chequeo del servidor
+    4. Modal de API Key
+    5. Autocompletado de búsqueda
+    6. Búsqueda de videos
+    7. Reproducción de video (playVideo)
+    8. Selector de calidad
+    9. Controles de teclado
+   10. OSD de volumen
+   11. Pantalla completa
+   12. Utilidades (toast, showState, esc, etc.)
+*/
+
+// ── 1. Constantes y estado global ────────────────────────
+const SERVER = 'http://localhost:5000';   // dirección del servidor local
+
+// Estado de la aplicación
+let apiKey         = localStorage.getItem('np_api_key') || '';
+let currentVideoId = null;     // ID del video que se está reproduciendo
+let currentResults = [];       // últimos resultados de búsqueda
+let serverOk       = false;    // true si el servidor local está activo
+let suggestDebounce = null;    // timer del debounce de autocompletado
+let sugFocusIdx     = -1;      // índice de la sugerencia seleccionada con teclado
+let volOsdTimer     = null;    // timer para ocultar el OSD de volumen
+
+// Shortcuts a elementos del DOM
+const $  = id => document.getElementById(id);
+const searchInput   = $('search-input');
+const searchBtn     = $('search-btn');
+const suggestionsEl = $('suggestions');
+const apiToggleBtn  = $('api-toggle-btn');
+const apiModal      = $('api-modal');
+const apiKeyInput   = $('api-key-input');
+const modalCancel   = $('modal-cancel');
+const modalSave     = $('modal-save');
+const playerPanel   = $('player-panel');
+const mainVideo     = $('main-video');
+const playerLoader  = $('player-loader');
+const fallbackOverlay = $('fallback-overlay');
+const openYtBtn     = $('open-yt-btn');
+const titleDisplay  = $('video-title-display');
+const channelDisplay= $('video-channel-display');
+const fmtLabelDisp  = $('format-label-display');
+const qualitySelect = $('quality-select');
+const fullscreenBtn = $('fullscreen-btn');
+const bgDot         = $('bg-dot');
+const bgStatus      = $('bg-status');
+const serverBadge   = $('server-badge');
+const serverLabel   = $('server-label');
+const serverWarn    = $('server-warn');
+const welcome       = $('welcome');
+const loading       = $('loading');
+const errorMsg      = $('error-msg');
+const emptyEl       = $('empty');
+const results       = $('results');
+const resultsGrid   = $('results-grid');
+const resultsLabel  = $('results-label');
+const fallbackMsg   = $('fallback-msg');
+const volOsd        = $('vol-osd');
+const volBar        = $('vol-bar');
+const volPct        = $('vol-pct');
+const volIcon       = $('vol-icon');
+
+
+// ── 2. Inicialización ─────────────────────────────────────
+function init() {
+  updateApiBtn();
+  if (apiKey) apiKeyInput.value = apiKey;
+  checkServer();
+  // Verificar el servidor cada 15 segundos en segundo plano
+  setInterval(checkServer, 15000);
+}
+
+
+// ── 3. Chequeo del servidor ───────────────────────────────
+/*
+  Llama a /ping en el servidor local. Si responde, muestra el badge verde.
+  Si no responde (ECONNREFUSED, timeout, etc.), muestra instrucciones.
+*/
+async function checkServer() {
+  try {
+    const r    = await fetch(`${SERVER}/ping`, { signal: AbortSignal.timeout(3000) });
+    const data = await r.json();
+    if (!data.ok) throw new Error('not ok');
+
+    serverOk = true;
+    serverBadge.className      = 'server-badge ok';
+    serverLabel.textContent    = 'servidor activo';
+    serverWarn.style.display   = 'none';
+  } catch {
+    serverOk = false;
+    serverBadge.className      = 'server-badge fail';
+    serverLabel.textContent    = 'servidor offline';
+    serverWarn.innerHTML = `
+      ⚠️ <strong>Servidor no detectado.</strong>
+      Para reproducir sin restricciones, corre el servidor local:<br><br>
+      1. <code>pip install flask yt-dlp flask-cors requests</code><br>
+      2. <code>python server.py</code><br>
+      3. Recarga esta página — el badge cambiará a verde ✓
+    `;
+    serverWarn.style.display = 'block';
+  }
+}
+
+
+// ── 4. Modal de API Key ────────────────────────────────────
+apiToggleBtn.addEventListener('click', () => {
+  apiModal.classList.add('show');
+  apiKeyInput.focus();
+});
+modalCancel.addEventListener('click', () => apiModal.classList.remove('show'));
+// Cerrar modal al clicar fuera del box
+apiModal.addEventListener('click', e => {
+  if (e.target === apiModal) apiModal.classList.remove('show');
+});
+modalSave.addEventListener('click', () => {
+  const v = apiKeyInput.value.trim();
+  if (!v) return;
+  apiKey = v;
+  localStorage.setItem('np_api_key', v);
+  updateApiBtn();
+  apiModal.classList.remove('show');
+});
+// También guardar con Enter
+apiKeyInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') modalSave.click();
+});
+
+function updateApiBtn() {
+  apiToggleBtn.textContent = apiKey ? '✓ API Key' : '⚙ API Key';
+  apiToggleBtn.classList.toggle('configured', !!apiKey);
+}
+
+
+// ── 5. Autocompletado de búsqueda ─────────────────────────
+/*
+  Llama a /suggest mientras el usuario escribe (con debounce de 320 ms
+  para no saturar la API). Muestra un dropdown con sugerencias que se
+  pueden navegar con las teclas de flecha.
+*/
+searchInput.addEventListener('input', () => {
+  clearTimeout(suggestDebounce);
+  const q = searchInput.value.trim();
+  if (!q || !apiKey || !serverOk) { hideSug(); return; }
+  suggestDebounce = setTimeout(() => fetchSug(q), 320);
+});
+
+searchInput.addEventListener('keydown', e => {
+  const items = suggestionsEl.querySelectorAll('.sug-item');
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    sugFocusIdx = Math.min(sugFocusIdx + 1, items.length - 1);
+    updateSugFocus(items);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    sugFocusIdx = Math.max(sugFocusIdx - 1, -1);
+    updateSugFocus(items);
+  } else if (e.key === 'Enter') {
+    if (sugFocusIdx >= 0 && items[sugFocusIdx]) {
+      searchInput.value = items[sugFocusIdx].dataset.q;
+      hideSug();
+    }
+    doSearch();
+  } else if (e.key === 'Escape') {
+    hideSug();
+  }
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search-wrap')) hideSug();
+});
+
+function updateSugFocus(items) {
+  items.forEach((el, i) => el.classList.toggle('focused', i === sugFocusIdx));
+}
+
+async function fetchSug(q) {
+  try {
+    const r    = await fetch(`${SERVER}/suggest?q=${encodeURIComponent(q)}&key=${encodeURIComponent(apiKey)}`);
+    const data = await r.json();
+    renderSug(Array.isArray(data) ? data : [], q);
+  } catch { hideSug(); }
+}
+
+function renderSug(items, q) {
+  if (!items.length) { hideSug(); return; }
+  sugFocusIdx = -1;
+  suggestionsEl.innerHTML = '';
+  items.slice(0, 6).forEach(item => {
+    const d = document.createElement('div');
+    d.className  = 'sug-item';
+    d.dataset.q  = item.title;
+    d.innerHTML  = `
+      <span style="color:var(--text-muted)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="22" y2="22"/>
+        </svg>
+      </span>
+      <span class="sug-text">
+        ${hlMatch(item.title, q)}
+        <span style="color:var(--text-muted);font-size:11px"> — ${esc(item.channel)}</span>
+      </span>`;
+    d.addEventListener('mousedown', e => {
+      e.preventDefault();
+      searchInput.value = item.title;
+      hideSug();
+      doSearch();
+    });
+    suggestionsEl.appendChild(d);
+  });
+  suggestionsEl.style.display = 'block';
+}
+
+function hlMatch(text, q) {
+  // Resaltar la parte del texto que coincide con la búsqueda
+  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return esc(text).replace(new RegExp(`(${escaped})`, 'gi'), '<mark>$1</mark>');
+}
+function hideSug() {
+  suggestionsEl.style.display = 'none';
+  suggestionsEl.innerHTML     = '';
+  sugFocusIdx                 = -1;
+}
+
+
+// ── 6. Búsqueda de videos ─────────────────────────────────
+searchBtn.addEventListener('click', doSearch);
+
+async function doSearch() {
+  const q = searchInput.value.trim();
+  if (!q) return;
+  hideSug();
+
+  if (!apiKey) { apiModal.classList.add('show'); return; }
+
+  showState('loading');
+  currentResults = [];
+
+  try {
+    // Si el servidor está activo, buscar a través de él (evita CORS en algunos casos).
+    // Si no, llamar directamente a la API de YouTube.
+    const url = serverOk
+      ? `${SERVER}/search?q=${encodeURIComponent(q)}&key=${encodeURIComponent(apiKey)}`
+      : `https://www.googleapis.com/youtube/v3/search?part=snippet&q=${encodeURIComponent(q)}&type=video&maxResults=24&key=${apiKey}`;
+
+    const r    = await fetch(url);
+    const data = await r.json();
+
+    if (data.error) { showError(data.error.message || 'Error en la API de YouTube'); return; }
+    if (!data.items?.length) { showState('empty'); return; }
+
+    currentResults = data.items;
+    renderResults(data.items, q);
+  } catch (e) {
+    showError('No se pudo conectar: ' + e.message);
+  }
+}
+
+function renderResults(items, query) {
+  resultsGrid.innerHTML = '';
+  resultsLabel.innerHTML = `Resultados para <strong>"${esc(query)}"</strong> — ${items.length} videos`;
+
+  items.forEach((item, i) => {
+    const id      = item.id.videoId;
+    const title   = item.snippet.title;
+    const channel = item.snippet.channelTitle;
+    const thumb   = item.snippet.thumbnails?.medium?.url || item.snippet.thumbnails?.default?.url || '';
+    const year    = new Date(item.snippet.publishedAt).getFullYear();
+
+    const card = document.createElement('div');
+    card.className              = 'video-card';
+    card.style.animationDelay   = `${i * 40}ms`;
+    card.dataset.id             = id;
+    card.innerHTML = `
+      <div class="thumb-wrap">
+        <img src="${esc(thumb)}" alt="" loading="lazy">
+        <div class="play-overlay">
+          <div class="play-overlay-icon"><svg viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21"/></svg></div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="card-title">${esc(title)}</div>
+        <div class="card-meta">
+          <span>${esc(channel)}</span>
+          <span style="opacity:.4">•</span>
+          <span>${year}</span>
+        </div>
+      </div>`;
+
+    card.addEventListener('click', () => playVideo(id, title, channel, card));
+    resultsGrid.appendChild(card);
+  });
+  showState('results');
+}
+
+
+// ── 7. Reproducción de video ──────────────────────────────
+/*
+  Flujo:
+    1. Marcar la tarjeta como activa visualmente.
+    2. Mostrar el panel del player.
+    3. Llamar a /formats para obtener las calidades disponibles.
+    4. Rellenar el selector de calidad.
+    5. Llamar a /stream (sin format_id = calidad automática) para obtener la URL.
+    6. Asignar la URL al <video> a través del proxy.
+*/
+async function playVideo(videoId, title, channel, cardEl) {
+  // Quitar estado activo de la tarjeta anterior
+  document.querySelectorAll('.video-card.active').forEach(c => c.classList.remove('active'));
+  if (cardEl) cardEl.classList.add('active');
+
+  currentVideoId = videoId;
+  titleDisplay.textContent   = title;
+  channelDisplay.textContent = channel;
+  fmtLabelDisp.textContent   = '…';
+  openYtBtn.onclick = () => window.open(`https://www.youtube.com/watch?v=${videoId}`, '_blank');
+
+  playerPanel.classList.remove('hidden');
+  fallbackOverlay.classList.remove('show');
+  mainVideo.src = '';
+  mainVideo.load();
+
+  // Resetear selector de calidad mientras carga
+  qualitySelect.innerHTML = '<option value="">Auto (cargando…)</option>';
+  qualitySelect.disabled  = true;
+
+  if (!serverOk) {
+    showFallback('Servidor offline. Inicia server.py primero.');
+    return;
+  }
+
+  playerLoader.classList.add('show');
+  bgDot.classList.add('playing');
+  bgStatus.textContent = 'Obteniendo formatos…';
+
+  try {
+    // ── Paso 1: obtener lista de calidades ────────────────
+    const fmtResp = await fetch(`${SERVER}/formats?id=${encodeURIComponent(videoId)}`);
+    const fmtData = await fmtResp.json();
+
+    if (!fmtData.error && fmtData.formats?.length) {
+      populateQualitySelector(fmtData.formats, videoId);
+    }
+
+    // ── Paso 2: reproducir con calidad automática ─────────
+    await loadStream(videoId);
+
+  } catch (e) {
+    playerLoader.classList.remove('show');
+    showFallback('Error de red: ' + e.message);
+  }
+}
+
+/*
+  Carga el stream de un video con un format_id opcional.
+  Si format_id está vacío, el servidor elige automáticamente el mejor.
+*/
+async function loadStream(videoId, formatId = '') {
+  playerLoader.classList.add('show');
+  bgStatus.textContent = 'Obteniendo stream…';
+  fallbackOverlay.classList.remove('show');
+  mainVideo.src = '';
+
+  try {
+    let url = `${SERVER}/stream?id=${encodeURIComponent(videoId)}`;
+    if (formatId) url += `&format_id=${encodeURIComponent(formatId)}`;
+
+    const r    = await fetch(url);
+    const data = await r.json();
+
+    playerLoader.classList.remove('show');
+
+    if (data.error || !data.video_url) {
+      showFallback(data.error || 'No se pudo obtener el stream.');
+      return;
+    }
+
+    // La URL viene como "/proxy?url=..." — el proxy añade los headers de YouTube
+    mainVideo.src = SERVER + data.video_url;
+
+    // Actualizar etiqueta de calidad activa
+    fmtLabelDisp.textContent = data.format_label || 'auto';
+    bgStatus.textContent     = '● Stream activo — ' + (data.format_label || 'auto');
+
+    // Reproducir cuando el navegador tenga suficientes datos
+    mainVideo.addEventListener('canplay', () => {
+      mainVideo.play().catch(() => {}); // ignorar error de autoplay (política del navegador)
+    }, { once: true });
+
+    // Capturar errores de decodificación del navegador
+    mainVideo.addEventListener('error', () => {
+      const codes = { 1:'ABORTED', 2:'NETWORK', 3:'DECODE', 4:'FORMAT_NOT_SUPPORTED' };
+      const code  = mainVideo.error?.code;
+      showFallback(
+        `Error del navegador: ${codes[code] || 'UNKNOWN'} (código ${code}). ` +
+        'El proxy recibió el stream pero el navegador no pudo decodificarlo. ' +
+        'Prueba otra calidad o abre en YouTube.'
+      );
+    }, { once: true });
+
+  } catch (e) {
+    playerLoader.classList.remove('show');
+    showFallback('Error de red: ' + e.message);
+  }
+}
+
+function showFallback(msg) {
+  const safe = esc(msg || 'No se pudo obtener el stream.');
+  fallbackMsg.innerHTML =
+    `<span style="font-family:'Space Mono',monospace;font-size:10px;
+     color:var(--accent);letter-spacing:.5px;display:block;margin-bottom:8px">
+     ✖ ERROR</span>${safe}`;
+  fallbackOverlay.classList.add('show');
+  playerLoader.classList.remove('show');
+  bgDot.classList.remove('playing');
+  bgStatus.textContent = '✖ ' + (msg || 'Error').slice(0, 60);
+}
+
+
+// ── 8. Selector de calidad ────────────────────────────────
+/*
+  Rellena el <select> con los formatos disponibles devueltos por /formats.
+  Cuando el usuario cambia la selección, se llama a loadStream con el
+  format_id elegido para recargar el video con esa calidad.
+*/
+function populateQualitySelector(formats, videoId) {
+  qualitySelect.innerHTML = '<option value="">Auto (mejor disponible)</option>';
+
+  formats.forEach(f => {
+    const opt   = document.createElement('option');
+    opt.value   = f.id;
+    opt.textContent = f.label;
+    qualitySelect.appendChild(opt);
+  });
+
+  qualitySelect.disabled = false;
+
+  // Cambiar calidad al seleccionar
+  qualitySelect.onchange = () => {
+    const fmtId = qualitySelect.value;
+    if (currentVideoId) {
+      loadStream(currentVideoId, fmtId);
+    }
+  };
+}
+
+
+// ── 9. Controles de teclado ────────────────────────────────
+/*
+  Solo se activan si el player está visible y no hay un input enfocado.
+
+  Teclas soportadas:
+    Espacio / K  → play / pausa
+    ArrowLeft  / J → retroceder 10 s
+    ArrowRight / L → adelantar 10 s
+    ArrowUp        → subir volumen 10%
+    ArrowDown      → bajar volumen 10%
+    M              → mute / unmute
+    F              → pantalla completa
+*/
+document.addEventListener('keydown', e => {
+  // No activar si hay un input/textarea enfocado (el usuario está escribiendo)
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+  // No activar si el player no está visible
+  if (playerPanel.classList.contains('hidden')) return;
+
+  switch (e.key) {
+    case ' ':
+    case 'k':
+    case 'K':
+      e.preventDefault();
+      mainVideo.paused ? mainVideo.play() : mainVideo.pause();
+      break;
+
+    case 'ArrowLeft':
+    case 'j':
+    case 'J':
+      e.preventDefault();
+      mainVideo.currentTime = Math.max(0, mainVideo.currentTime - 10);
+      showToast('⏪ −10s');
+      break;
+
+    case 'ArrowRight':
+    case 'l':
+    case 'L':
+      e.preventDefault();
+      mainVideo.currentTime = Math.min(mainVideo.duration || Infinity, mainVideo.currentTime + 10);
+      showToast('⏩ +10s');
+      break;
+
+    case 'ArrowUp':
+      e.preventDefault();
+      mainVideo.volume = Math.min(1, mainVideo.volume + 0.1);
+      showVolOsd(mainVideo.volume);
+      break;
+
+    case 'ArrowDown':
+      e.preventDefault();
+      mainVideo.volume = Math.max(0, mainVideo.volume - 0.1);
+      showVolOsd(mainVideo.volume);
+      break;
+
+    case 'm':
+    case 'M':
+      mainVideo.muted = !mainVideo.muted;
+      showVolOsd(mainVideo.muted ? 0 : mainVideo.volume);
+      break;
+
+    case 'f':
+    case 'F':
+      toggleFullscreen();
+      break;
+  }
+});
+
+
+// ── 10. OSD de volumen ────────────────────────────────────
+/*
+  Muestra un indicador flotante con el nivel de volumen actual
+  cuando el usuario usa las teclas ↑↓ o M. Se oculta automáticamente
+  después de 1.5 segundos.
+*/
+function showVolOsd(vol) {
+  const pct = Math.round(vol * 100);
+  volPct.textContent = pct + '%';
+  volBar.style.width = pct + '%';
+  volIcon.textContent = vol === 0 || mainVideo.muted ? '🔇' : pct < 50 ? '🔉' : '🔊';
+  volOsd.classList.add('show');
+  clearTimeout(volOsdTimer);
+  volOsdTimer = setTimeout(() => volOsd.classList.remove('show'), 1500);
+}
+
+
+// ── 11. Pantalla completa ─────────────────────────────────
+/*
+  En iOS (Safari) no se puede hacer fullscreen del div contenedor,
+  pero sí del <video> directamente con webkitEnterFullscreen.
+  En Android y PC usamos la API estándar requestFullscreen sobre el div.
+*/
+fullscreenBtn.addEventListener('click', toggleFullscreen);
+
+function toggleFullscreen() {
+  const wrapper = $('video-wrap');
+
+  if (document.fullscreenElement) {
+    // Salir de fullscreen
+    document.exitFullscreen?.();
+  } else if (wrapper.requestFullscreen) {
+    // Estándar (Chrome, Firefox, Edge)
+    wrapper.requestFullscreen();
+  } else if (wrapper.webkitRequestFullscreen) {
+    // Safari desktop
+    wrapper.webkitRequestFullscreen();
+  } else if (mainVideo.webkitEnterFullscreen) {
+    // Safari iOS — solo el <video> puede entrar en fullscreen
+    mainVideo.webkitEnterFullscreen();
+  }
+}
+
+
+// ── 12. Utilidades ────────────────────────────────────────
+
+/* Mostrar/ocultar secciones del área de contenido */
+function showState(s) {
+  welcome.style.display  = s === 'welcome'  ? 'flex'  : 'none';
+  loading.style.display  = s === 'loading'  ? 'block' : 'none';
+  results.style.display  = s === 'results'  ? 'block' : 'none';
+  emptyEl.style.display  = s === 'empty'    ? 'block' : 'none';
+  errorMsg.style.display = s === 'error'    ? 'block' : 'none';
+}
+
+function showError(msg) {
+  errorMsg.textContent   = '⚠ ' + msg;
+  errorMsg.style.display = 'block';
+  welcome.style.display  = 'none';
+  loading.style.display  = 'none';
+  results.style.display  = 'none';
+}
+
+/* Toast de notificación temporal (aparece abajo centrado, desaparece solo) */
+let toastEl = null;
+function showToast(msg) {
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.style.cssText = `
+      position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+      background:var(--surface); border:1px solid var(--border); color:var(--text);
+      font-size:13px; padding:10px 18px; border-radius:8px; z-index:500;
+      box-shadow:0 8px 32px rgba(0,0,0,.5); pointer-events:none; transition:opacity .3s;
+    `;
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = msg;
+  toastEl.style.opacity = '1';
+  clearTimeout(toastEl._t);
+  toastEl._t = setTimeout(() => toastEl.style.opacity = '0', 2000);
+}
+
+/*
+  esc() — escapar HTML para evitar XSS al insertar strings de YouTube
+  (títulos, nombres de canal, etc.) en el DOM via innerHTML.
+*/
+function esc(s) {
+  return String(s)
+    .replace(/&/g,  '&amp;')
+    .replace(/</g,  '&lt;')
+    .replace(/>/g,  '&gt;')
+    .replace(/"/g,  '&quot;');
+}
+
+// ── Arrancar la aplicación ────────────────────────────────
+init();
+</script>
+</body>
+</html>
